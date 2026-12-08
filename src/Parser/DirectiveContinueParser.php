@@ -61,16 +61,31 @@ final class DirectiveContinueParser extends AbstractBlockContinueParser
             return BlockContinue::none();
         }
 
-        $cursor->advanceToNextNonSpaceOrTab();
-
-        if (
-            \preg_match(DirectiveSyntax::closingPattern($this->colons), $cursor->getRemainder()) === 1
-            && !$this->block->hasOpenNestedContainer()
-        ) {
+        if ($this->isClosingFence($cursor)) {
             return BlockContinue::finished();
         }
 
+        // The cursor stays where the line starts. The body is the author's Markdown as
+        // written, so its indentation is left for the blocks inside to read: a code line, an
+        // indented code block and a list item's continuation all depend on it.
         return BlockContinue::at($cursor);
+    }
+
+    /**
+     * Whether the line closes this container, read without moving the cursor.
+     *
+     * Four spaces of indent make a line code rather than a fence, the same rule that keeps
+     * `    :::a` from opening a container.
+     */
+    private function isClosingFence(Cursor $cursor): bool
+    {
+        if ($cursor->isIndented() || $this->block->hasOpenNestedContainer()) {
+            return false;
+        }
+
+        $line = \ltrim($cursor->getRemainder(), " \t");
+
+        return \preg_match(DirectiveSyntax::closingPattern($this->colons), $line) === 1;
     }
 
     public function closeBlock(): void
