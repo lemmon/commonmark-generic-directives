@@ -15,6 +15,13 @@ All notable changes to this package are documented here. The format follows
   and a list item's continuation fell out of the item. The fence is now looked for without
   moving the cursor. A fence indented by four spaces is code, the same rule that keeps
   `    :::a` from opening a container.
+- **A `:::` in a code fence or an HTML comment closed the container around it.** A container
+  is asked about a line before the blocks inside it are, so a fence that was the content of
+  a code block reached the container first: the code block was cut short, its own closing
+  fence opened a new one, and that one ran to the end of the document. The container now
+  asks the innermost open block whether it takes the line, and closes only when it does
+  not. A comment that ended on an earlier line takes none, so the fence after it still
+  closes the container.
 
 ## [0.4.0] - 2026-11-18
 

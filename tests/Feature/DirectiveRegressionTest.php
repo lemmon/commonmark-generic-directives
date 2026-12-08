@@ -82,6 +82,35 @@ describe('a container keeps the indentation of its body', function () {
     });
 });
 
+describe('a fence written in a code block or an HTML block is theirs', function () {
+    // A container is asked about each line before the blocks inside it are, so a `:::`
+    // that is the content of a code fence or an HTML comment reached the container first
+    // and closed it from inside them.
+    it('leaves a fence in a code block to the code block', function () {
+        expect(trim(render(":::a\n````\n:::\n````\n:::\nafter")))->toBe(
+            '<div data-directive="a"><pre><code>:::' . "\n" . '</code></pre></div>' . "\n"
+            . '<p>after</p>'
+        );
+    });
+
+    it('leaves a fence in an HTML comment to the comment', function () {
+        expect(trim(render(":::a\n<!--\n:::\n-->\n:::\nafter")))->toBe(
+            '<div data-directive="a"><!--' . "\n" . ':::' . "\n" . '--></div>' . "\n"
+            . '<p>after</p>'
+        );
+    });
+
+    it('closes on the fence after an HTML comment that has ended', function () {
+        expect(trim(render(":::a\n<!-- note -->\n:::\nafter")))->toBe(
+            '<div data-directive="a"><!-- note --></div>' . "\n" . '<p>after</p>'
+        );
+    });
+
+    it('closes on the fence after a code block that has ended', function () {
+        expect(trim(render(":::a\n```\nx\n```\n:::\nafter")))->toEndWith('<p>after</p>');
+    });
+});
+
 describe('a container leaves the document alone after it closes', function () {
     it('closes the last container without eating what follows', function () {
         $document = parse(":::a\nin\n:::\nafter");
