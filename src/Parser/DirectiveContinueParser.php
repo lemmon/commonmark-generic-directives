@@ -78,62 +78,70 @@ final class DirectiveContinueParser extends AbstractBlockContinueParser
     /**
      * Whether the line closes this container, read without moving the cursor.
      *
-     * Four spaces of indent make a line code rather than a fence, the same rule that keeps
-     * `    :::a` from opening a container.
+     * CommonMark asks the directive before its children. Each continuing list item
+     * consumes its content indent before the four-column code rule applies.
      */
     private function isClosingFence(Cursor $cursor, BlockContinueParserInterface $activeBlockParser): bool
     {
-        if ($cursor->isIndented() || $this->block->hasOpenNestedContainer()) {
+        if ($this->block->hasOpenNestedContainer()) {
             return false;
         }
 
         $line = \ltrim($cursor->getRemainder(), " \t");
 
-        return \preg_match(DirectiveSyntax::closingPattern($this->colons), $line) === 1
-            && !$this->isTakenByRawBlock($cursor, $activeBlockParser);
-    }
-
-    /**
-     * Whether the line belongs to a fenced code block or an HTML block open in the body.
-     *
-     * A container is asked about a line before the blocks inside it are, so without this a
-     * `:::` written in a code fence or an HTML comment would close the container from
-     * inside them. The innermost open block is asked, on a copy of the cursor, whether it
-     * takes the line: a fence takes every line up to its own closing fence, and an HTML
-     * comment that ended on an earlier line takes none.
-     */
-    private function isTakenByRawBlock(Cursor $cursor, BlockContinueParserInterface $activeBlockParser): bool
-    {
-        $block = $activeBlockParser->getBlock();
-
-        if (!$block instanceof FencedCode && !$block instanceof HtmlBlock) {
+        if (\preg_match(DirectiveSyntax::closingPattern($this->colons), $line) !== 1) {
             return false;
         }
 
-        return $this->fenceReachesBlock($block, $cursor->getIndent())
-            && $activeBlockParser->tryContinue(clone $cursor, $activeBlockParser) !== null;
+        $block = $activeBlockParser->getBlock();
+        $indent = $cursor->getIndent();
+
+        foreach ($this->innerContainers($block) as $container) {
+            // A line of colons has no quote marker. The quote and its children end here.
+            if ($container instanceof BlockQuote) {
+                return $indent < Cursor::INDENT_LEVEL;
+            }
+
+            $data = $container->getListData();
+            $width = $data->markerOffset + $data->padding;
+
+            if ($indent < $width) {
+                // The fence falls outside this item and any raw block inside it.
+                return $indent < Cursor::INDENT_LEVEL;
+            }
+
+            $indent -= $width;
+        }
+
+        if ($indent >= Cursor::INDENT_LEVEL) {
+            return false;
+        }
+
+        // A fenced code block or an HTML block can still claim the line. An HTML
+        // comment that ended on the previous line will decline it.
+        if ($block instanceof FencedCode || $block instanceof HtmlBlock) {
+            return $activeBlockParser->tryContinue(clone $cursor, $activeBlockParser) === null;
+        }
+
+        return true;
     }
 
     /**
-     * A raw block ends with its enclosing quote or list item. By the time we get here the
-     * line holds only indentation and colons, so it has no `>` to continue a quote. Each
-     * list item needs its own share of the indent, as in CommonMark's ListItemParser.
-     * Ancestors outside this directive have already consumed their part of the line.
+     * Only the containers inside this directive have yet to consume their indentation.
+     *
+     * @return list<ListItem|BlockQuote> From the outermost container to the active block.
      */
-    private function fenceReachesBlock(AbstractBlock $block, int $indent): bool
+    private function innerContainers(AbstractBlock $block): array
     {
-        for ($parent = $block->parent(); $parent !== null && $parent !== $this->block; $parent = $parent->parent()) {
-            if ($parent instanceof BlockQuote) {
-                return false;
-            }
+        $containers = [];
 
-            if ($parent instanceof ListItem) {
-                $data = $parent->getListData();
-                $indent -= $data->markerOffset + $data->padding;
+        for ($node = $block; $node !== null && $node !== $this->block; $node = $node->parent()) {
+            if ($node instanceof ListItem || $node instanceof BlockQuote) {
+                $containers[] = $node;
             }
         }
 
-        return $indent >= 0;
+        return \array_reverse($containers);
     }
 
     public function closeBlock(): void

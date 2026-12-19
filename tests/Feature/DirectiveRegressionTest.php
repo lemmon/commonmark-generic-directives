@@ -85,6 +85,40 @@ describe('a container keeps the indentation of its body', function () {
     it('still closes on a fence indented by up to three spaces', function () {
         expect(trim(render(":::a\nin\n   :::\nout")))->toEndWith('<p>out</p>');
     });
+
+    it('measures a closing fence from the list content column', function (string $body) {
+        $html = trim(render(":::note\n{$body}\nAfter"));
+
+        expect($html)->toEndWith("</ul></div>\n<p>After</p>")
+            ->and($html)->not->toContain(':::');
+    })->with([
+        'two columns past the bullet content' => "- a\n    :::",
+        'three columns past the bullet content' => "- a\n     :::",
+        'a tab advances to column four' => "- a\n\t:::",
+        'an indented bullet' => "  - a\n       :::",
+        'both list items continue' => "- a\n  - b\n       :::",
+        'only the outer item continues' => "- a\n  100. b\n    :::",
+        'the quote inside the item ends' => "- > a\n    :::",
+        'the item itself is active' => "-\n    :::",
+    ]);
+
+    it('keeps four columns of extra indentation as code in a list item', function () {
+        expect(trim(render(":::note\n- a\n\n      :::\n:::\nAfter")))
+            ->toContain("<pre><code>:::\n</code></pre>")
+            ->toEndWith("</div>\n<p>After</p>");
+    });
+
+    it('does not count the indentation of an item inside a quote that ended', function () {
+        expect(trim(render(":::note\n> - a\n    :::\n:::\nAfter")))
+            ->toContain("<li>a\n:::</li>")
+            ->toEndWith("</blockquote></div>\n<p>After</p>");
+    });
+
+    it('does not subtract the width of an item the fence cannot reach', function () {
+        expect(trim(render(":::note\n100. a\n\n    :::\n:::\nAfter")))
+            ->toContain("<pre><code>:::\n</code></pre>")
+            ->toEndWith("</div>\n<p>After</p>");
+    });
 });
 
 describe('a fence written in a code block or an HTML block is theirs', function () {

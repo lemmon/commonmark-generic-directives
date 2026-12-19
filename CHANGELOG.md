@@ -13,8 +13,9 @@ All notable changes to this package are documented here. The format follows
   those spaces were gone by the time the blocks inside read the line. A line of code lost
   its indent, four spaces of indent made a paragraph rather than an indented code block,
   and a list item's continuation fell out of the item. The fence is now looked for without
-  moving the cursor. A fence indented by four spaces is code, the same rule that keeps
-  `    :::a` from opening a container.
+  moving the cursor. Inside a list, the four-column code threshold starts at the item's
+  content column. After `- a`, a fence indented by four spaces closes the directive,
+  while one indented by six stays in the item.
 - **A `:::` in a code fence or an HTML comment closed the container around it.** A container
   is asked about a line before the blocks inside it are, so a fence that was the content of
   a code block reached the container first: the code block was cut short, its own closing
