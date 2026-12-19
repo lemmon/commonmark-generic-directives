@@ -19,9 +19,9 @@ All notable changes to this package are documented here. The format follows
   is asked about a line before the blocks inside it are, so a fence that was the content of
   a code block reached the container first: the code block was cut short, its own closing
   fence opened a new one, and that one ran to the end of the document. The container now
-  asks the innermost open block whether it takes the line, and closes only when it does
-  not. A comment that ended on an earlier line takes none, so the fence after it still
-  closes the container.
+  checks whether the line reaches the code or HTML block before asking it to take the
+  line. A fence outside the block's quote or list item still closes the container, as
+  does a fence after a comment that has ended.
 
 ## [0.4.0] - 2026-11-18
 

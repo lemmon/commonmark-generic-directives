@@ -72,6 +72,11 @@ describe('a container keeps the indentation of its body', function () {
             ->toContain("<li>\n<p>one</p>\n<p>two</p>\n</li>");
     });
 
+    it('keeps the inner list under its parent item', function () {
+        expect(render(":::note\n- a\n  - b\n:::"))
+            ->toContain("<li>a\n<ul>\n<li>b</li>\n</ul>\n</li>");
+    });
+
     it('reads an indented fence as code rather than as its closing fence', function () {
         expect(trim(render(":::a\n    :::\n:::")))
             ->toBe('<div data-directive="a"><pre><code>:::' . "\n" . '</code></pre></div>');
@@ -108,6 +113,38 @@ describe('a fence written in a code block or an HTML block is theirs', function 
 
     it('closes on the fence after a code block that has ended', function () {
         expect(trim(render(":::a\n```\nx\n```\n:::\nafter")))->toEndWith('<p>after</p>');
+    });
+});
+
+describe('a raw block ends with the quote or list item that contains it', function () {
+    it('closes the directive when the fence is outside the raw block', function (string $body) {
+        $html = trim(render(":::note\n{$body}\n\nOutside"));
+
+        expect($html)->toEndWith("</div>\n<p>Outside</p>")
+            ->and($html)->not->toContain(':::');
+    })->with([
+        'HTML in a quote' => "> <div>Hello</div>\n:::",
+        'HTML in a list item' => "- <div>Hello</div>\n:::",
+        'code in a quote' => "> ~~~\n> x\n:::",
+        'code in a list item' => "- ~~~\n  x\n:::",
+        'one column short of an ordered item' => "1. ~~~\n   x\n  :::",
+        'an indented list marker' => " - ~~~\n   x\n  :::",
+        'only the outer item continues' => "- outer\n  - ~~~\n    x\n  :::",
+    ]);
+
+    it('keeps a literal fence when the list item continues', function (string $item, string $indent) {
+        expect(trim(render(":::note\n{$item}~~~\n{$indent}:::\n{$indent}~~~\n:::\nOutside")))
+            ->toContain("<pre><code>:::\n</code></pre>")
+            ->toEndWith("</div>\n<p>Outside</p>");
+    })->with([
+        'bullet' => ['- ', '  '],
+        'number' => ['1. ', '   '],
+    ]);
+
+    it('only checks ancestors inside the directive', function () {
+        expect(trim(render("> :::note\n> ~~~\n> :::\n> ~~~\n> :::\n\nOutside")))
+            ->toContain("<pre><code>:::\n</code></pre></div>")
+            ->toEndWith("</blockquote>\n<p>Outside</p>");
     });
 });
 

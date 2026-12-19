@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace MarkdownOffice\CommonMark\Directive\Parser;
 
+use League\CommonMark\Extension\CommonMark\Node\Block\BlockQuote;
 use League\CommonMark\Extension\CommonMark\Node\Block\FencedCode;
 use League\CommonMark\Extension\CommonMark\Node\Block\HtmlBlock;
+use League\CommonMark\Extension\CommonMark\Node\Block\ListItem;
 use League\CommonMark\Node\Block\AbstractBlock;
 use League\CommonMark\Parser\Block\AbstractBlockContinueParser;
 use League\CommonMark\Parser\Block\BlockContinue;
@@ -88,7 +90,7 @@ final class DirectiveContinueParser extends AbstractBlockContinueParser
         $line = \ltrim($cursor->getRemainder(), " \t");
 
         return \preg_match(DirectiveSyntax::closingPattern($this->colons), $line) === 1
-            && !self::isTakenByRawBlock($cursor, $activeBlockParser);
+            && !$this->isTakenByRawBlock($cursor, $activeBlockParser);
     }
 
     /**
@@ -100,7 +102,7 @@ final class DirectiveContinueParser extends AbstractBlockContinueParser
      * takes the line: a fence takes every line up to its own closing fence, and an HTML
      * comment that ended on an earlier line takes none.
      */
-    private static function isTakenByRawBlock(Cursor $cursor, BlockContinueParserInterface $activeBlockParser): bool
+    private function isTakenByRawBlock(Cursor $cursor, BlockContinueParserInterface $activeBlockParser): bool
     {
         $block = $activeBlockParser->getBlock();
 
@@ -108,7 +110,30 @@ final class DirectiveContinueParser extends AbstractBlockContinueParser
             return false;
         }
 
-        return $activeBlockParser->tryContinue(clone $cursor, $activeBlockParser) !== null;
+        return $this->fenceReachesBlock($block, $cursor->getIndent())
+            && $activeBlockParser->tryContinue(clone $cursor, $activeBlockParser) !== null;
+    }
+
+    /**
+     * A raw block ends with its enclosing quote or list item. By the time we get here the
+     * line holds only indentation and colons, so it has no `>` to continue a quote. Each
+     * list item needs its own share of the indent, as in CommonMark's ListItemParser.
+     * Ancestors outside this directive have already consumed their part of the line.
+     */
+    private function fenceReachesBlock(AbstractBlock $block, int $indent): bool
+    {
+        for ($parent = $block->parent(); $parent !== null && $parent !== $this->block; $parent = $parent->parent()) {
+            if ($parent instanceof BlockQuote) {
+                return false;
+            }
+
+            if ($parent instanceof ListItem) {
+                $data = $parent->getListData();
+                $indent -= $data->markerOffset + $data->padding;
+            }
+        }
+
+        return $indent >= 0;
     }
 
     public function closeBlock(): void
